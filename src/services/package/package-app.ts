@@ -117,7 +117,7 @@ export async function packageApp(): Promise<void> {
 
   if (packageType === "iOS") {
     try {
-      vscode.window.withProgress(
+      await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
         },
@@ -129,65 +129,70 @@ export async function packageApp(): Promise<void> {
           // Setting up iOS platform
           // Next step is to generate the correct options for iOS
           const options = await getIOSPackageOptions();
-          if (options) {
-            const optionsValidation = await validateIOSOptions(options);
+          if (!options) {
+            vscode.window.showWarningMessage("iOS packaging was cancelled.");
+            return;
+          }
 
-            if (optionsValidation.length === 0) {
-              // no validation errors
-              // package app
-              const responseData = await packageForIOS(options);
-              progress.report({ message: "Converting to zip..." });
-              await convertPackageToZip(responseData, options.bundleId);
+          const optionsValidation = await validateIOSOptions(options);
 
-              // open iOS docs
-              await vscode.env.openExternal(vscode.Uri.parse(iosDocsURL));
-            } else {
-              // validation errors
-              await vscode.window.showErrorMessage(
-                `There are some problems with your manifest that have prevented us from packaging: ${optionsValidation.join(
-                  "\n"
-                )}`
-              );
-              return;
-            }
+          if (optionsValidation.length === 0) {
+            // no validation errors
+            // package app
+            const responseData = await packageForIOS(options);
+            progress.report({ message: "Converting to zip..." });
+            await convertPackageToZip(responseData, options.bundleId);
+
+            // open iOS docs
+            await vscode.env.openExternal(vscode.Uri.parse(iosDocsURL));
+          } else {
+            // validation errors
+            await vscode.window.showErrorMessage(
+              `There are some problems with your manifest that have prevented us from packaging: ${optionsValidation.join(
+                "\n"
+              )}`
+            );
+            return;
           }
         }
       );
     } catch (err: any) {
       vscode.window.showErrorMessage(
-        `There was an error packaging your app: ${err && err.message ? err.message : err
-        }`
+        `There was an error packaging your app: ${err && err.message ? err.message : err}`
       );
     }
   } else if (packageType === "Android") {
     try {
-      vscode.window.withProgress(
+      await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
         },
         async (progress) => {
           progress.report({ message: "Packaging your app..." });
           const options = await getAndroidPackageOptions();
-          if (options) {
-            const optionsValidation = await validateAndroidOptions(options);
+          if (!options) {
+            vscode.window.showWarningMessage("Android packaging was cancelled.");
+            return;
+          }
 
-            if (optionsValidation.length === 0) {
-              // no validation errors
-              const responseData = await packageForAndroid(options);
-              progress.report({ message: "Converting to zip..." });
-              await convertPackageToZip(responseData, options.packageId);
+          const optionsValidation = await validateAndroidOptions(options);
 
-              // open android docs
-              await vscode.env.openExternal(vscode.Uri.parse(AndroidDocsURL));
-            } else {
-              // validation errors
-              await vscode.window.showErrorMessage(
-                `There are some problems with your manifest that have prevented us from packaging: ${optionsValidation.join(
-                  "\n"
-                )}`
-              );
-              return;
-            }
+          if (optionsValidation.length === 0) {
+            // no validation errors
+            const responseData = await packageForAndroid(options);
+            progress.report({ message: "Converting to zip..." });
+            await convertPackageToZip(responseData, options.packageId);
+
+            // open android docs
+            await vscode.env.openExternal(vscode.Uri.parse(AndroidDocsURL));
+          } else {
+            // validation errors
+            await vscode.window.showErrorMessage(
+              `There are some problems with your manifest that have prevented us from packaging: ${optionsValidation.join(
+                "\n"
+              )}`
+            );
+            return;
           }
         }
       );
@@ -200,33 +205,36 @@ export async function packageApp(): Promise<void> {
   }
   else if (packageType === "Meta Quest") {
     try {
-      vscode.window.withProgress(
+      await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
         },
         async (progress) => {
           progress.report({ message: "Packaging your app..." });
           const options = await getMetaQuestPackageOptions();
-          if (options) {
-            const optionsValidation = await validateMetaOptions(options);
+          if (!options) {
+            vscode.window.showWarningMessage("Meta Quest packaging was cancelled.");
+            return;
+          }
 
-            if (optionsValidation.length === 0) {
-              // no validation errors
-              const responseData = await packageForMeta(options);
-              progress.report({ message: "Converting to zip..." });
-              await convertPackageToZip(responseData, options.packageId);
+          const optionsValidation = await validateMetaOptions(options);
 
-              // open android docs
-              await vscode.env.openExternal(vscode.Uri.parse(metaDocsURL));
-            } else {
-              // validation errors
-              await vscode.window.showErrorMessage(
-                `There are some problems with your manifest that have prevented us from packaging: ${optionsValidation.join(
-                  "\n"
-                )}`
-              );
-              return;
-            }
+          if (optionsValidation.length === 0) {
+            // no validation errors
+            const responseData = await packageForMeta(options);
+            progress.report({ message: "Converting to zip..." });
+            await convertPackageToZip(responseData, options.packageId);
+
+            // open android docs
+            await vscode.env.openExternal(vscode.Uri.parse(metaDocsURL));
+          } else {
+            // validation errors
+            await vscode.window.showErrorMessage(
+              `There are some problems with your manifest that have prevented us from packaging: ${optionsValidation.join(
+                "\n"
+              )}`
+            );
+            return;
           }
         }
       );
@@ -240,20 +248,26 @@ export async function packageApp(): Promise<void> {
   else {
     await getMsixInputs();
     if (!didInputFail) {
-      vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-        },
-        async (progress) => {
-          progress.report({ message: "Packaging your app..." });
-          const responseData: any = await packageWithPwaBuilder();
-          progress.report({ message: "Converting to zip..." });
-          await convertPackageToZip(responseData);
+      try {
+        await vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+          },
+          async (progress) => {
+            progress.report({ message: "Packaging your app..." });
+            const responseData: any = await packageWithPwaBuilder();
+            progress.report({ message: "Converting to zip..." });
+            await convertPackageToZip(responseData);
 
-          // open windows docs
-          await vscode.env.openExternal(vscode.Uri.parse(WindowsDocsURL));
-        }
-      );
+            // open windows docs
+            await vscode.env.openExternal(vscode.Uri.parse(WindowsDocsURL));
+          }
+        );
+      } catch (err: any) {
+        vscode.window.showErrorMessage(
+          `There was an error packaging your app: ${err && err.message ? err.message : err}`
+        );
+      }
     }
   }
 }
