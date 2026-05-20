@@ -1,6 +1,5 @@
 import { writeFile } from "fs/promises";
-import fetch from "node-fetch";
-import { Headers, Response } from "node-fetch";
+import fetch, { RequestInit, Headers, Response } from "node-fetch";
 import { Manifest, MsixInfo } from "../interfaces";
 
 import * as vscode from "vscode";
