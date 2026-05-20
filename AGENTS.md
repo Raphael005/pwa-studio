@@ -75,6 +75,8 @@ All HTTP calls to packaging APIs go through `fetchPackage()` in `src/library/pac
 
 Android, iOS, and Meta Quest packaging fetches the manifest from a **live URL** at option-build time, not from the local workspace file.
 
+When an option-builder (`buildAndroidOptions`, `buildIOSOptions`, `buildMetaOptions`) returns `undefined` (e.g. manifest fetch failure or user cancellation), `packageApp()` shows a cancellation warning and returns early. The option-builders themselves still have some silent no-op paths on manifest fetch failure — see `docs/error-handling-improvements-proposal.md` WS2 for the proposed fix.
+
 ### Telemetry
 `src/services/usage-analytics.ts` wraps Azure Application Insights. Key points:
 - The connection string is `"#{ANALYTICS_CODE}#"` — a CI token-substitution placeholder. It is never replaced in local/dev builds, so `initAnalytics()` configures the SDK with an invalid key. This is expected and harmless in development.
@@ -109,5 +111,9 @@ Each provider has a `refresh()` method fired via its corresponding `pwa-studio.r
 | `src/services/usage-analytics.ts` | Application Insights telemetry |
 | `src/library/local-storage.ts` | `LocalStorageService` (Memento wrapper) |
 
-## Known issues documented in `docs/`
-`docs/error-handling-and-telemetry.md` is a detailed audit of gaps in the current error-handling and telemetry implementation. Refer to it before working on packaging, telemetry, or error-surfacing code.
+## Open work documented in `docs/`
+`docs/error-handling-and-telemetry.md` — detailed audit of the ten identified gaps in error handling and telemetry (HTTP status codes, timeouts, file writes, webview propagation, telemetry correctness, etc.).
+
+`docs/error-handling-improvements-proposal.md` — actionable six-workstream proposal for fixing those gaps. WS1 (HTTP response handling + timeout via `fetchPackage()`) is **done**. WS2–WS6 (manifest fetch no-op, file write safety, webview error propagation, telemetry correctness, Windows validation parity) are **still open**.
+
+Refer to both documents before working on packaging, telemetry, icon generation, or error-surfacing code.
