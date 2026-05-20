@@ -71,27 +71,57 @@ const advancedAndroidSettings: AndroidPackageOptions = {
   webManifestUrl: "https://myapp.com/manifest.json",
 };
 
-export async function packageForWindows(options: any) {
-  let response: Response | undefined;
+const PACKAGE_REQUEST_TIMEOUT_MS = 120_000;
 
+async function fetchPackage(
+  url: string,
+  options: RequestInit,
+  platformName: string
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PACKAGE_REQUEST_TIMEOUT_MS);
+
+  let response: Response;
   try {
-    response = await fetch(
-      "https://pwabuilder-winserver.centralus.cloudapp.azure.com/msix/generatezip",
-      {
-        method: "POST",
-        body: JSON.stringify(options),
-        headers: new Headers({ "content-type": "application/json" }),
-      }
+    response = await fetch(url, { ...options, signal: controller.signal });
+  } catch (err: any) {
+    const isTimeout = err?.name === "AbortError";
+    throw new Error(
+      isTimeout
+        ? `Packaging for ${platformName} timed out after ${PACKAGE_REQUEST_TIMEOUT_MS / 1000}s.`
+        : `Network error while packaging for ${platformName}: ${err?.message ?? err}`
     );
-  } catch (err) {
-    vscode.window.showErrorMessage(
-      `
-        There was an error packaging for Windows: ${err}
-      `
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const text = await response.text();
+      detail = text.length > 0 ? ` — ${text.substring(0, 300)}` : "";
+    } catch {
+      // Ignore body read failure; the status code message is sufficient.
+    }
+    throw new Error(
+      `The ${platformName} packaging service returned an error ` +
+      `(HTTP ${response.status})${detail}`
     );
   }
 
   return response;
+}
+
+export async function packageForWindows(options: any): Promise<Response> {
+  return fetchPackage(
+    "https://pwabuilder-winserver.centralus.cloudapp.azure.com/msix/generatezip",
+    {
+      method: "POST",
+      body: JSON.stringify(options),
+      headers: new Headers({ "content-type": "application/json" }),
+    },
+    "Windows"
+  );
 }
 
 export function getSimpleMsixFromArray(...args: string[]): MsixInfo {
@@ -127,71 +157,40 @@ export function getPublisherMsixFromArray(...args: string[]): MsixInfo {
   };
 }
 
-export async function buildAndroidPackage(options: AndroidPackageOptions) {
-  const generateAppUrl = `https://pwabuilder-cloudapk.azurewebsites.net/generateAppPackage`;
-
-  let response: Response | undefined;
-
-  try {
-    response = await fetch(generateAppUrl, {
+export async function buildAndroidPackage(options: AndroidPackageOptions): Promise<Response> {
+  return fetchPackage(
+    "https://pwabuilder-cloudapk.azurewebsites.net/generateAppPackage",
+    {
       method: "POST",
       body: JSON.stringify(options),
       headers: new Headers({ "content-type": "application/json" }),
-    });
-  } catch (err) {
-    vscode.window.showErrorMessage(
-      `
-        There was an error packaging for Android: ${err}
-      `
-    );
-  }
-
-  return response;
+    },
+    "Android"
+  );
 }
 
-export async function packageForMeta(options: MetaPackageOptions) {
-  const generateAppUrl = `https://pwabuilder-oculus-linux-docker-app.azurewebsites.net/packages/create`;
-
-  let response: Response | undefined;
-
-  try {
-    response = await fetch(generateAppUrl, {
+export async function packageForMeta(options: MetaPackageOptions): Promise<Response> {
+  return fetchPackage(
+    "https://pwabuilder-oculus-linux-docker-app.azurewebsites.net/packages/create",
+    {
       method: "POST",
       body: JSON.stringify(options),
       headers: new Headers({ "content-type": "application/json" }),
-    });
-  } catch (err) {
-    vscode.window.showErrorMessage(
-      `
-        There was an error packaging for Meta: ${err}
-      `
-    );
-  }
-
-  return response;
+    },
+    "Meta Quest"
+  );
 }
 
-export async function buildIOSPackage(options: IOSAppPackageOptions) {
-  const generateAppUrl =
-    "https://pwabuilder-ios.azurewebsites.net/packages/create";
-
-  let response: Response | undefined;
-
-  try {
-    response = await fetch(generateAppUrl, {
+export async function buildIOSPackage(options: IOSAppPackageOptions): Promise<Response> {
+  return fetchPackage(
+    "https://pwabuilder-ios.azurewebsites.net/packages/create",
+    {
       method: "POST",
       body: JSON.stringify(options),
       headers: new Headers({ "content-type": "application/json" }),
-    });
-  } catch (err) {
-    vscode.window.showErrorMessage(
-      `
-        There was an error packaging for iOS: ${err}
-      `
-    );
-  }
-
-  return response;
+    },
+    "iOS"
+  );
 }
 
 export async function packageForIOS(options: any): Promise<any> {
@@ -240,6 +239,12 @@ export async function buildIOSOptions(): Promise<any | undefined> {
           your web server or hosting service. More info: ${err}
             `
       );
+      return undefined;
+    }
+
+    if (!manifest) {
+      vscode.window.showErrorMessage("The manifest at the provided URL was empty or invalid.");
+      return undefined;
     }
 
     const host =
@@ -319,6 +324,12 @@ export async function buildMetaOptions(): Promise<MetaPackageOptions | undefined
           your web server or hosting service. More info: ${err}
         `
       );
+      return undefined;
+    }
+
+    if (!manifest) {
+      vscode.window.showErrorMessage("The manifest at the provided URL was empty or invalid.");
+      return undefined;
     }
 
     // find icon with a size of 512x512 from manifest.icons
@@ -430,6 +441,12 @@ export async function buildAndroidOptions(): Promise<
           your web server or hosting service. More info: ${err}
         `
       );
+      return undefined;
+    }
+
+    if (!manifest) {
+      vscode.window.showErrorMessage("The manifest at the provided URL was empty or invalid.");
+      return undefined;
     }
 
     // find icon with a size of 512x512 from manifest.icons
